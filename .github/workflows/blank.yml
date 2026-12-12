@@ -5,8 +5,9 @@ on:
   push:
     paths:
       - "TACO_Android_Source_Package.zip"
-      - "menu-part-1.patch"
-      - "menu-part-2.patch"
+      - "apply_menu.py"
+      - "menu_method.txt"
+      - "drawer_item_class.txt"
       - ".github/workflows/blank.yml"
 
 permissions:
@@ -38,10 +39,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y patch
-          patch --batch --forward -p1 < menu-part-1.patch
-          patch --batch --forward -p1 < menu-part-2.patch
+          python -m py_compile apply_menu.py
+          python apply_menu.py
           grep -q "class DrawerItem" TACO_Android/main.py
           grep -q "def open_menu(self)" TACO_Android/main.py
 
