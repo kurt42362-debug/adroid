@@ -1,0 +1,141 @@
+    def open_menu(self):
+        """ChatGPT tarzında, soldan açılan mobil gezinme paneli."""
+        if self._menu_popup is not None:
+            try:
+                self._menu_popup.dismiss()
+            except Exception:
+                pass
+        t = self.theme
+        modal = ModalView(size_hint=(1, 1), auto_dismiss=True,
+                          background="", background_color=(0.015, 0.02, 0.03, 0.78))
+        overlay = FloatLayout()
+        modal.add_widget(overlay)
+        panel = BoxLayout(orientation="vertical", size_hint=(0.91, 1),
+                          pos_hint={"x": 0, "y": 0}, spacing=dp(8),
+                          padding=[dp(14), dp(15), dp(12), dp(10)])
+        with panel.canvas.before:
+            Color(*t["panel"])
+            panel_bg = RoundedRectangle(pos=panel.pos, size=panel.size,
+                                        radius=[dp(0), dp(22), dp(22), dp(0)])
+        panel.bind(pos=lambda *_: setattr(panel_bg, "pos", panel.pos),
+                   size=lambda *_: setattr(panel_bg, "size", panel.size))
+        overlay.add_widget(panel)
+
+        def choose(callback):
+            modal.dismiss()
+            callback()
+
+        header = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(9))
+        logo = resource_find("assets/taco.png") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "taco.png")
+        if os.path.isfile(logo):
+            header.add_widget(Image(source=logo, size_hint=(None, None), size=(dp(42), dp(42)),
+                                    allow_stretch=True, keep_ratio=True))
+        brand = BoxLayout(orientation="vertical", spacing=0)
+        brand.add_widget(Label(text="[b]TACO[/b]", markup=True, color=t["text"],
+                               font_size="21sp", halign="left", valign="bottom"))
+        brand.add_widget(Label(text="Kişisel yapay zekâ alanın", color=t["muted"],
+                               font_size="10sp", halign="left", valign="top"))
+        header.add_widget(brand)
+        close = TacoButton(text="×", bg=t["panel2"])
+        close.size_hint_x = None
+        close.width = dp(42)
+        close.font_size = "24sp"
+        close.bind(on_release=lambda *_: modal.dismiss())
+        header.add_widget(close)
+        panel.add_widget(header)
+
+        status = RoundedPanel(orientation="horizontal", size_hint_y=None, height=dp(57),
+                              padding=[dp(11), dp(7)], spacing=dp(9),
+                              bg_color=t["panel2"], radius=14)
+        status.add_widget(Label(text="●" if self.connected else "○",
+                                color=t["accent"] if self.connected else t["muted"],
+                                size_hint_x=None, width=dp(20), font_size="18sp"))
+        info = BoxLayout(orientation="vertical", spacing=0)
+        info.add_widget(Label(text="[b]" + ("Ollama bağlı" if self.connected else "Ollama bağlantısı bekleniyor") + "[/b]",
+                              markup=True, color=t["text"], font_size="12sp",
+                              halign="left", valign="bottom"))
+        info.add_widget(Label(text=(self.model or "Model seçilmedi")[:40],
+                              color=t["muted"], font_size="10sp",
+                              halign="left", valign="top", shorten=True))
+        status.add_widget(info)
+        panel.add_widget(status)
+
+        panel.add_widget(DrawerItem("＋", "Yeni sohbet", "Temiz bir konuşma başlat", t,
+                                    callback=lambda: choose(self.new_chat), variant="primary"))
+        panel.add_widget(DrawerItem("⌕", "Sohbetlerde ara", "Geçmiş konuşmalarını bul", t,
+                                    callback=lambda: choose(self.open_history)))
+
+        scroll = ScrollView(do_scroll_x=False, bar_width=dp(3),
+                            scroll_type=["bars", "content"])
+        items = BoxLayout(orientation="vertical", size_hint_y=None,
+                          spacing=dp(5), padding=[0, dp(2), 0, dp(8)])
+        items.bind(minimum_height=items.setter("height"))
+
+        def heading(text):
+            label = Label(text=text.upper(), color=t["muted"], font_size="10sp",
+                          bold=True, size_hint_y=None, height=dp(25),
+                          halign="left", valign="middle")
+            label.bind(size=lambda obj, size: setattr(obj, "text_size", (size[0], None)))
+            items.add_widget(label)
+
+        def entry(icon, title, subtitle, callback, danger=False):
+            items.add_widget(DrawerItem(icon, title, subtitle, t,
+                callback=lambda fn=callback: choose(fn),
+                variant="danger" if danger else "normal", compact=True))
+
+        heading("Çalışma alanı")
+        entry("◈", "Model seç", self.model or "Yapay zekâ modelini değiştir", self.open_models)
+        entry("▦", "Ders ve yazılım araçları", "Konu anlatımı, quiz ve kod araçları", self.open_tools)
+        entry("＋", "Dosya ekle", "Belge veya kod dosyası ekle", self.attach_file)
+
+        heading("Son sohbetler")
+        recent = sorted(self.chats, key=lambda c: (not c.get("pin", False),
+            -float(c.get("updated_at", c.get("created_at", 0)))))[:5]
+        if recent:
+            for chat in recent:
+                label = ("📌 " if chat.get("pin") else "") + (chat.get("title") or "Yeni sohbet")[:34]
+                items.add_widget(DrawerItem("◦", label, "Önceki konuşma", t,
+                    callback=lambda c=chat: choose(lambda: self.open_chat(c)), compact=True))
+        else:
+            items.add_widget(Label(text="Henüz kayıtlı sohbet yok", color=t["muted"],
+                                   size_hint_y=None, height=dp(32), halign="left"))
+        entry("☷", "Tüm sohbet geçmişi", "Ara, sabitle, yeniden adlandır veya sil", self.open_history)
+
+        heading("Sohbet araçları")
+        entry("⇧", "Sohbeti dışa aktar", "Konuşmayı dosyaya kaydet", self.export_current)
+        entry("▣", "Son yanıtı kopyala", "Yanıtı panoya al", self.copy_last)
+        entry("↻", "Yanıtı yeniden üret", "Son yanıtı tekrar oluştur", self.regenerate)
+        entry("✎", "Son soruyu düzenle", "Son mesajını değiştir", self.edit_last)
+        entry("Aa", "Daha basit açıkla", "Son yanıtı sadeleştir",
+              lambda: self.send_message("Önceki yanıtını daha basit ve anlaşılır şekilde açıkla."))
+        entry("✦", "Yanıta örnek ekle", "Somut bir örnek iste",
+              lambda: self.send_message("Önceki yanıtını somut bir örnekle açıkla."))
+        entry("⌫", "Bu sohbeti temizle", "Bu konuşmadaki mesajları kaldır", self.clear_current_chat)
+
+        heading("Ayarlar ve bağlantı")
+        entry("⚙", "Ayarlar", "Ollama adresi ve yanıt tercihleri", self.open_settings)
+        entry("◐", "Koyu / açık tema", "Görünümü değiştir", self.toggle_theme)
+        entry("⤫", "Sunucu bağlantısını kes", "Ollama bağlantısını kapat", self.disconnect_server)
+        entry("⏻", "Ollama'yı durdur", "Bilgisayardaki Ollama'yı kapat",
+              self.stop_ollama_remote, danger=True)
+        entry("ⓘ", "TACO hakkında", "Uygulama bilgileri", self.open_about)
+
+        scroll.add_widget(items)
+        panel.add_widget(scroll)
+        footer = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        with footer.canvas.before:
+            Color(*t["border"])
+            footer_line = Line(points=[0, 0, 100, 0], width=1)
+        footer.bind(pos=lambda *_: setattr(footer_line, "points", [footer.x, footer.y, footer.right, footer.y]))
+        footer.add_widget(Label(text="[b]" + self.profile + "[/b]  ·  " + self.mode,
+                                markup=True, color=t["text"], font_size="12sp",
+                                halign="left", valign="middle"))
+        exit_btn = TacoButton(text="Çıkış", bg=[t["danger"][0], t["danger"][1], t["danger"][2], 0.20])
+        exit_btn.size_hint_x = None
+        exit_btn.width = dp(78)
+        exit_btn.bind(on_release=lambda *_: (modal.dismiss(), self.stop()))
+        footer.add_widget(exit_btn)
+        panel.add_widget(footer)
+        self._menu_popup = modal
+        modal.bind(on_dismiss=lambda *_: setattr(self, "_menu_popup", None))
+        modal.open()
