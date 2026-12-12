@@ -1,0 +1,178 @@
+--- a/TACO_Android/main.py
++++ b/TACO_Android/main.py
+@@ -796,29 +858,173 @@
+     # ---------------- Menus / settings ----------------
+     def open_menu(self):
+-        content = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(10))
+-        scroll = ScrollView(do_scroll_x=False)
+-        items = BoxLayout(orientation="vertical", spacing=dp(5), size_hint_y=None)
++        """ChatGPT tarzı, soldan açılan ve mobil kullanıma göre düzenlenmiş ana menü."""
++        if self._menu_popup is not None:
++            try:
++                self._menu_popup.dismiss()
++            except Exception:
++                pass
++            self._menu_popup = None
++
++        t = self.theme
++        modal = ModalView(size_hint=(1, 1), auto_dismiss=True,
++                          background="", background_color=(0.015, 0.02, 0.03, 0.78))
++        overlay = FloatLayout()
++        modal.add_widget(overlay)
++
++        panel = BoxLayout(orientation="vertical", size_hint=(0.91, 1),
++                          pos_hint={"x": 0, "y": 0}, spacing=dp(9),
++                          padding=[dp(15), dp(17), dp(13), dp(12)])
++        with panel.canvas.before:
++            panel_bg = Color(*t["panel"])
++            panel_rect = RoundedRectangle(pos=panel.pos, size=panel.size,
++                                           radius=[dp(0), dp(24), dp(24), dp(0)])
++        panel.bind(pos=lambda *_: setattr(panel_rect, "pos", panel.pos),
++                   size=lambda *_: setattr(panel_rect, "size", panel.size))
++        overlay.add_widget(panel)
++
++        def dismiss_then(callback):
++            modal.dismiss()
++            callback()
++
++        # Marka satırı
++        header = BoxLayout(size_hint_y=None, height=dp(54), spacing=dp(10))
++        logo_path = resource_find("assets/taco.png") or os.path.join(
++            os.path.dirname(os.path.abspath(__file__)), "assets", "taco.png")
++        if os.path.isfile(logo_path):
++            header.add_widget(Image(source=logo_path, size_hint=(None, None),
++                                    size=(dp(43), dp(43)), allow_stretch=True, keep_ratio=True))
++        brand = BoxLayout(orientation="vertical", spacing=0)
++        brand.add_widget(Label(text="[b]TACO[/b]", markup=True, color=t["text"],
++                               font_size="21sp", halign="left", valign="bottom"))
++        brand.add_widget(Label(text="Kişisel yapay zekâ alanın", color=t["muted"],
++                               font_size="10sp", halign="left", valign="top"))
++        header.add_widget(brand)
++        close_btn = TacoButton(text="×", bg=t["panel2"])
++        close_btn.size_hint_x = None
++        close_btn.width = dp(42)
++        close_btn.font_size = "25sp"
++        close_btn.bind(on_release=lambda *_: modal.dismiss())
++        header.add_widget(close_btn)
++        panel.add_widget(header)
++
++        # Bağlantı kartı
++        connection = RoundedPanel(orientation="horizontal", size_hint_y=None,
++                                  height=dp(59), padding=[dp(12), dp(8)], spacing=dp(10),
++                                  bg_color=t["panel2"], radius=15)
++        state_color = t["accent"] if self.connected else t["muted"]
++        state_icon = "●" if self.connected else "○"
++        state = BoxLayout(orientation="vertical", spacing=dp(1))
++        state.add_widget(Label(text=f"[b]{'Bağlı' if self.connected else 'Bağlantı bekleniyor'}[/b]",
++                               markup=True, color=t["text"], font_size="13sp",
++                               halign="left", valign="bottom"))
++        model_caption = self.model or ("Model seçilmedi" if not self.models else f"{len(self.models)} model bulundu")
++        state.add_widget(Label(text=model_caption[:42], color=t["muted"], font_size="10sp",
++                               halign="left", valign="top", shorten=True))
++        connection.add_widget(Label(text=state_icon, color=state_color, font_size="20sp",
++                                    size_hint_x=None, width=dp(22)))
++        connection.add_widget(state)
++        panel.add_widget(connection)
++
++        # Ana hızlı işlemler
++        primary = DrawerItem("＋", "Yeni sohbet", "Temiz bir konuşma başlat", t,
++                             callback=lambda: dismiss_then(self.new_chat), variant="primary")
++        panel.add_widget(primary)
++        search = DrawerItem("⌕", "Sohbetlerde ara", "Geçmiş konuşmalarını bul", t,
++                            callback=lambda: dismiss_then(self.open_history))
++        panel.add_widget(search)
++
++        # Kaydırılabilir içerik
++        scroll = ScrollView(do_scroll_x=False, bar_width=dp(3),
++                            scroll_type=["bars", "content"])
++        items = BoxLayout(orientation="vertical", size_hint_y=None,
++                          spacing=dp(6), padding=[0, dp(2), 0, dp(10)])
++        items.bind(minimum_height=items.setter("height"))
++
++        def section(title):
++            label = Label(text=title.upper(), color=t["muted"], font_size="10sp",
++                          bold=True, halign="left", valign="middle",
++                          size_hint_y=None, height=dp(27))
++            label.bind(size=lambda inst, size: setattr(inst, "text_size", (size[0], None)))
++            items.add_widget(label)
++
++        def item(icon, title, subtitle, callback, variant="normal", compact=False):
++            items.add_widget(DrawerItem(icon, title, subtitle, t,
++                                        callback=lambda cb=callback: dismiss_then(cb),
++                                        variant=variant, compact=compact))
++
++        section("Çalışma alanı")
++        item("◈", "Model seç", self.model or "Yapay zekâ modelini değiştir", self.open_models, compact=True)
++        item("▦", "Ders ve yazılım araçları", "Konu anlatımı, quiz ve kod araçları", self.open_tools, compact=True)
++        item("＋", "Dosya ekle", "Sohbete belge veya kod ekle", self.attach_file, compact=True)
++
++        # Son konuşmalar
++        section("Son sohbetler")
++        recent = sorted(self.chats,
++                        key=lambda c: (not c.get("pin", False),
++                                       -float(c.get("updated_at", c.get("created_at", 0)))))[:6]
++        if recent:
++            for chat in recent:
++                title = chat.get("title", "Yeni sohbet") or "Yeni sohbet"
++                subtitle = "Sabitlenmiş sohbet" if chat.get("pin") else "Önceki konuşma"
++                items.add_widget(DrawerItem("📌" if chat.get("pin") else "◦",
++                                            title[:38], subtitle, t,
++                                            callback=lambda c=chat: dismiss_then(lambda: self.open_chat(c)),
++                                            compact=True))
++        else:
++            empty = Label(text="Henüz kayıtlı sohbet yok", color=t["muted"],
++                          font_size="12sp", size_hint_y=None, height=dp(34),
++                          halign="left", valign="middle")
++            items.add_widget(empty)
++        item("☷", "Tüm sohbet geçmişi", "Ara, sabitle, yeniden adlandır veya sil",
++             self.open_history, compact=True)
++
++        section("Bu sohbet")
++        item("⇧", "Sohbeti dışa aktar", "Konuşmayı dosya olarak kaydet", self.export_current, compact=True)
++        item("▣", "Son yanıtı kopyala", "Asistanın son mesajını panoya al", self.copy_last, compact=True)
++        item("↻", "Yanıtı yeniden üret", "Son yanıtı tekrar oluştur", self.regenerate, compact=True)
++        item("✎", "Son soruyu düzenle", "Gönderdiğin son mesajı değiştir", self.edit_last, compact=True)
++        item("Aa", "Daha basit açıkla", "Son yanıtı sadeleştir",
++             lambda: self.send_message("Önceki yanıtını daha basit ve anlaşılır şekilde açıkla."), compact=True)
++        item("✦", "Yanıta örnek ekle", "Somut bir örnek iste",
++             lambda: self.send_message("Önceki yanıtını somut bir örnekle açıkla."), compact=True)
++        item("⌫", "Bu sohbeti temizle", "Bu konuşmadaki mesajları kaldır",
++             self.clear_current_chat, compact=True)
++
++        section("Bağlantı ve tercihler")
++        item("⚙", "Ayarlar", "Ollama adresi, profil ve yanıt tercihleri", self.open_settings, compact=True)
++        item("◐", "Koyu / açık tema", "Görünümü değiştir", self.toggle_theme, compact=True)
++        item("⤫", "Sunucu bağlantısını kes", "Bilgisayardaki Ollama bağlantısını kapat", self.disconnect_server, compact=True)
++        item("⏻", "Ollama'yı durdur", "Bilgisayardaki Ollama sunucusunu kapat", self.stop_ollama_remote,
++             variant="danger", compact=True)
++        item("ⓘ", "TACO hakkında", f"Sürüm {APP_VERSION}", self.open_about, compact=True)
++
++        scroll.add_widget(items)
++        panel.add_widget(scroll)
++
++        # Sabit alt bölüm: uygulamadan çıkış ve profil satırı
++        footer_line = Widget(size_hint_y=None, height=dp(1))
++        with footer_line.canvas:
++            Color(*t["border"])
++            line = Line(points=[0, 0, 100, 0], width=1)
++        footer_line.bind(size=lambda *_: setattr(line, "points", [0, 0, footer_line.width, 0]))
++        panel.add_widget(footer_line)
++
++        footer = BoxLayout(size_hint_y=None, height=dp(49), spacing=dp(8))
++        profile_label = Label(text=f"[b]{self.profile}[/b]  ·  {self.mode}", markup=True,
++                              color=t["text"], font_size="12sp", halign="left", valign="middle")
++        footer.add_widget(profile_label)
++        exit_btn = TacoButton(text="Çıkış", bg=[t["danger"][0], t["danger"][1], t["danger"][2], 0.22])
++        exit_btn.size_hint_x = None
++        exit_btn.width = dp(76)
++        exit_btn.bind(on_release=lambda *_: (modal.dismiss(), self.stop()))
++        footer.add_widget(exit_btn)
++        panel.add_widget(footer)
++
++        self._menu_popup = modal
++        modal.bind(on_dismiss=lambda *_: setattr(self, "_menu_popup", None))
++        modal.open()
++
+     def open_about(self):
+         content = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
+         cover_path = resource_find("assets/taco_cover.png") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "taco_cover.png")
