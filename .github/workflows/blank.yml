@@ -26,15 +26,24 @@ jobs:
             zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev \
             libssl-dev automake autopoint gettext
 
-      - name: Kaynak paketini aç
-        run: unzip -o TACO_Android_Source_Package.zip
-
-      - name: APK derle
-        run: bash TACO_Android/build_android.sh
+      - name: Kaynağı bul ve APK derle
+        run: |
+          if [ -f TACO_Android_Source_Package.zip ]; then
+            unzip -o TACO_Android_Source_Package.zip
+          fi
+          SPEC=$(find . -name buildozer.spec -not -path '*/.buildozer/*' | head -n 1)
+          if [ -z "$SPEC" ]; then
+            echo "buildozer.spec bulunamadı: zip dosyasını veya proje dosyalarını depoya yükle."
+            exit 1
+          fi
+          DIR=$(dirname "$SPEC")
+          bash "$DIR/build_android.sh"
+          mkdir -p apk-cikti
+          cp "$DIR"/bin/*.apk apk-cikti/
 
       - name: APK dosyasını yükle
         uses: actions/upload-artifact@v4
         with:
           name: TACO-apk
-          path: TACO_Android/bin/*.apk
+          path: apk-cikti/*.apk
           if-no-files-found: error
