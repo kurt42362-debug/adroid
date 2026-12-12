@@ -1,0 +1,92 @@
+--- a/TACO_Android/main.py
++++ b/TACO_Android/main.py
+@@ -21,8 +21,10 @@
+ from kivy.core.clipboard import Clipboard
+ from kivy.core.window import Window
+ from kivy.metrics import dp
+-from kivy.properties import BooleanProperty, ListProperty, StringProperty
++from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
+ from kivy.uix.boxlayout import BoxLayout
++from kivy.uix.behaviors import ButtonBehavior
++from kivy.uix.floatlayout import FloatLayout
+ from kivy.uix.button import Button
+ from kivy.uix.label import Label
+ from kivy.uix.image import Image
+@@ -122,18 +124,78 @@
+ 
+ class RoundedPanel(BoxLayout):
+     bg_color = ListProperty([0.1, 0.1, 0.1, 1])
+-    radius = 16
++    radius = NumericProperty(16)
+     def __init__(self, **kwargs):
+         super().__init__(**kwargs)
+         with self.canvas.before:
+             self._color = Color(*self.bg_color)
+             self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(self.radius)])
+-        self.bind(pos=self._sync, size=self._sync, bg_color=self._set_color)
++        self.bind(pos=self._sync, size=self._sync, bg_color=self._set_color, radius=self._set_radius)
+     def _sync(self, *_):
+         self._rect.pos = self.pos
+         self._rect.size = self.size
+     def _set_color(self, *_):
+         self._color.rgba = self.bg_color
++    def _set_radius(self, *_):
++        self._rect.radius = [dp(self.radius)]
++
++
++class DrawerItem(ButtonBehavior, BoxLayout):
++    """Mobil yan menü için tam satır tıklanabilir, açıklamalı menü öğesi."""
++    def __init__(self, icon: str, title: str, subtitle: str, theme: dict,
++                 callback=None, variant: str = "normal", compact: bool = False, **kwargs):
++        height = dp(54 if compact else 66)
++        super().__init__(orientation="horizontal", size_hint_y=None, height=height,
++                         padding=[dp(10), dp(6)], spacing=dp(11), **kwargs)
++        self.theme = theme
++        self.callback = callback
++        if variant == "primary":
++            bg = [theme["accent"][0], theme["accent"][1], theme["accent"][2], 0.17]
++            icon_bg = [theme["accent"][0], theme["accent"][1], theme["accent"][2], 0.24]
++            icon_color = theme["accent"]
++        elif variant == "danger":
++            bg = [theme["danger"][0], theme["danger"][1], theme["danger"][2], 0.13]
++            icon_bg = [theme["danger"][0], theme["danger"][1], theme["danger"][2], 0.20]
++            icon_color = theme["danger"]
++        else:
++            bg = theme["panel2"]
++            icon_bg = theme["panel"]
++            icon_color = theme["muted"]
++
++        with self.canvas.before:
++            self._bg_color_instruction = Color(*bg)
++            self._bg_rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(15)])
++        self.bind(pos=self._sync_bg, size=self._sync_bg)
++
++        icon_box = RoundedPanel(orientation="vertical", size_hint=(None, None),
++                                size=(dp(40 if compact else 44), dp(40 if compact else 44)),
++                                padding=0, bg_color=icon_bg, radius=12)
++        icon_label = Label(text=icon, color=icon_color, font_size="19sp" if not compact else "17sp",
++                           halign="center", valign="middle")
++        icon_box.add_widget(icon_label)
++        self.add_widget(icon_box)
++
++        text_box = BoxLayout(orientation="vertical", spacing=dp(1))
++        title_label = Label(text=title, color=theme["text"], font_size="14sp",
++                            bold=True, halign="left", valign="bottom", size_hint_y=None,
++                            height=dp(21), shorten=True, shorten_from="right")
++        subtitle_label = Label(text=subtitle, color=theme["muted"], font_size="10.5sp",
++                               halign="left", valign="top", size_hint_y=None,
++                               height=dp(17), shorten=True, shorten_from="right")
++        title_label.bind(size=lambda inst, size: setattr(inst, "text_size", (size[0], None)))
++        subtitle_label.bind(size=lambda inst, size: setattr(inst, "text_size", (size[0], None)))
++        text_box.add_widget(title_label)
++        if subtitle:
++            text_box.add_widget(subtitle_label)
++        self.add_widget(text_box)
++        self.add_widget(Label(text="›", color=theme["muted"], font_size="23sp",
++                              size_hint_x=None, width=dp(17), halign="center"))
++        if callback:
++            self.bind(on_release=lambda *_: callback())
++
++    def _sync_bg(self, *_):
++        self._bg_rect.pos = self.pos
++        self._bg_rect.size = self.size
